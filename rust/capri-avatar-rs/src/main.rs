@@ -602,6 +602,7 @@ fn main() {
                         drag_start_at = Instant::now();
                         drag_distance = 0.0;
                         physics.begin_grab(now_sec);
+                        vis.mark_user_interaction(&physics);
                         vis.wake_up(&mut sprites);
                         if let Some(ref mut st) = stage {
                             st.update_input_region(true, physics.x.round() as i32, physics.y.round() as i32);
@@ -880,6 +881,9 @@ fn main() {
                 } else if evs.landed {
                     vis.sync_auto_pose(&mut sprites, &physics);
                 }
+                if !args.headless {
+                    vis.step_autonomous_life(dt_secs, monitor, &mut physics, &mut sprites, menu.visible);
+                }
             }
             if whole_ticks > 0 {
                 let phys_active = matches!(
@@ -997,6 +1001,9 @@ fn handle_menu_action(
         }
         MenuAction::ToggleAutonomous => {
             vis.autonomous_life_enabled = !vis.autonomous_life_enabled;
+            if !vis.autonomous_life_enabled {
+                vis.cancel_autonomous_life(physics);
+            }
         }
         MenuAction::ToggleFollowWorkspaces => {
             vis.follow_cursor = !vis.follow_cursor;

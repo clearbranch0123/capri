@@ -223,6 +223,9 @@ class UIConfig(BaseModel):
     avatar_reactions_enabled: bool = True
     avatar_physics_enabled: bool = True
     avatar_autonomous_life: bool = True
+    quick_ask_width: Optional[int] = None
+    quick_ask_compact_height: Optional[int] = None
+    quick_ask_expanded_height: Optional[int] = None
 
 
 class SafetyConfig(BaseModel):

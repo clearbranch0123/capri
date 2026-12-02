@@ -1157,6 +1157,10 @@ class WelcomeCanvas(QWidget):
             comp_short = {"niri": "Niri", "hyprland": "Hyprland"}.get(comp_kind, "Wayland")
         except Exception:
             comp_short = "Wayland"
+        self._comp_short = comp_short
+        self._user_name = "User"
+        from .i18n import resolve_ui_lang
+        self._lang = resolve_ui_lang()
         self._suggestions = [
             ("vision", "eye", "Посмотреть на экран", "Vision-анализ активного окна"),
             ("status", "activity", "Статус системы", f"CPU, GPU, память и {comp_short}"),
@@ -1197,18 +1201,58 @@ class WelcomeCanvas(QWidget):
             self.suggestions_grid.addWidget(btn, idx // 2, idx % 2)
             self.suggestion_buttons.append(btn)
 
+        self.apply_language(self._lang, user_name=self._user_name)
         cl.addWidget(self.suggestions_box)
         outer.addWidget(center, alignment=Qt.AlignmentFlag.AlignCenter)
 
-    def update_state(self, greeting: str, subtitle: str, avatar_enabled: bool, user_name: str = "User") -> None:
+    def apply_language(self, lang: str, user_name: Optional[str] = None) -> None:
+        from .i18n import tr_ui
+        norm = "en" if str(lang or "").strip().lower().startswith("en") else "ru"
+        self._lang = norm
+        if user_name is not None:
+            self._user_name = (user_name or "User").strip() or "User"
+        u = self._user_name
+        comp = self._comp_short
+        labels = {
+            "welcomeSuggestion_vision": tr_ui(
+                "Посмотреть на экран\nVision-анализ активного окна",
+                "Look at Screen\nVision analysis of active window",
+                lang=norm,
+            ),
+            "welcomeSuggestion_status": tr_ui(
+                f"Статус системы\nCPU, GPU, память и {comp}",
+                f"System Status\nCPU, GPU, memory && {comp}",
+                lang=norm,
+            ),
+            "welcomeSuggestion_memory": tr_ui(
+                f"Банк памяти\nПросмотр и правка фактов о {u}",
+                f"Memory Bank\nView && edit facts about {u}",
+                lang=norm,
+            ),
+            "welcomeSuggestion_context": tr_ui(
+                "Рабочий контекст\nТекущие задачи и решения",
+                "Working Context\nActive tasks && decisions",
+                lang=norm,
+            ),
+        }
+        for btn in self.suggestion_buttons:
+            txt = labels.get(btn.objectName())
+            if txt:
+                btn.setText(txt)
+
+    def update_state(
+        self,
+        greeting: str,
+        subtitle: str,
+        avatar_enabled: bool,
+        user_name: str = "User",
+        lang: Optional[str] = None,
+    ) -> None:
+        from .i18n import resolve_ui_lang
         self.lbl_greeting.setText(greeting)
         self.lbl_subtitle.setText(subtitle)
         self.signal_mark.set_avatar_enabled(avatar_enabled)
-        u = (user_name or "User").strip() or "User"
-        for btn in self.suggestion_buttons:
-            if btn.objectName() == "welcomeSuggestion_memory":
-                btn.setText(f"Банк памяти\nПросмотр и правка фактов о {u}")
-                break
+        self.apply_language(lang or resolve_ui_lang(), user_name=user_name)
 
     def set_compact_mode(self, compact_height: bool, narrow_width: bool) -> None:
         self._compact_height = bool(compact_height)

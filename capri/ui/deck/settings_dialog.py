@@ -61,7 +61,10 @@ class CapriProviderSettingsDialog(QDialog):
         self._cleared_env_keys: set[str] = set()
         self._calib_worker: Optional[MicCalibrationWorker] = None
         self._key_check_workers: dict[str, APIKeyCheckWorker] = {}
-        self.setWindowTitle("Настройки нейроядра, голоса и зрения — Capri")
+        self._lang = resolve_ui_lang(self.config)
+        ui_lang = self._lang
+        t = lambda ru, en: tr_ui(ru, en, lang=ui_lang)
+        self.setWindowTitle(t("Настройки нейроядра, голоса и зрения — Capri", "Core, Voice, Vision & API Settings — Capri"))
         self.setMinimumSize(620, 620)
         self.resize(680, 660)
         self.setModal(True)
@@ -73,7 +76,7 @@ class CapriProviderSettingsDialog(QDialog):
 
         layout.addLayout(
             _make_dialog_header(
-                "Нейроядро, голос, зрение и API",
+                t("Нейроядро, голос, зрение и API", "Core, Voice, Vision & API"),
                 "CAPRI // CORE, VOICE, VISION & KEYS",
                 self.reject,
             )
@@ -105,17 +108,17 @@ class CapriProviderSettingsDialog(QDialog):
             btn_eye.setIconSize(QSize(15, 15))
             btn_eye.setFixedSize(36, 36)
             btn_eye.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
-            btn_eye.setToolTip("Показать / скрыть ключ")
+            btn_eye.setToolTip(t("Показать / скрыть ключ", "Show / hide API key"))
             btn_eye.setStyleSheet(button_secondary_qss("0px"))
             btn_eye.clicked.connect(lambda _=False, e=edit, b=btn_eye: self._toggle_secret_field(e, b))
             row.addWidget(btn_eye)
 
-            btn_paste = QPushButton("Вставить")
+            btn_paste = QPushButton(t("Вставить", "Paste"))
             btn_paste.setIcon(get_icon("paste", COLORS.text_secondary, 14))
             btn_paste.setIconSize(QSize(14, 14))
             btn_paste.setFixedHeight(36)
             btn_paste.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
-            btn_paste.setToolTip("Вставить ключ из буфера обмена")
+            btn_paste.setToolTip(t("Вставить ключ из буфера обмена", "Paste key from clipboard"))
             btn_paste.setStyleSheet(button_secondary_qss("0px 10px"))
             btn_paste.clicked.connect(lambda _=False, e=edit: self._paste_into_field(e))
             row.addWidget(btn_paste)
@@ -125,7 +128,7 @@ class CapriProviderSettingsDialog(QDialog):
             btn_clear.setIconSize(QSize(14, 14))
             btn_clear.setFixedSize(36, 36)
             btn_clear.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
-            btn_clear.setToolTip("Удалить сохранённый ключ из .env")
+            btn_clear.setToolTip(t("Удалить сохранённый ключ из .env", "Delete saved key from .env"))
             btn_clear.setStyleSheet(button_danger_qss(filled=False, padding="0px"))
             if on_clear is not None:
                 btn_clear.clicked.connect(on_clear)
@@ -179,11 +182,10 @@ class CapriProviderSettingsDialog(QDialog):
         llm_layout.setContentsMargins(16, 14, 16, 14)
         llm_layout.setSpacing(10)
 
-        llm_layout.addWidget(_field_label("Провайдер нейросети"))
+        llm_layout.addWidget(_field_label(t("Провайдер нейросети", "LLM Provider")))
 
         self.combo_provider = QComboBox()
         self.combo_provider.setMinimumHeight(36)
-        ui_lang = resolve_ui_lang(self.config)
         self.providers_map = {
             tr_ui("DeepSeek (Официальный API)", "DeepSeek (Official API)", lang=ui_lang): "deepseek",
             tr_ui("Groq (Сверхбыстрый / Рекомендуется)", "Groq (Ultra-fast / Recommended)", lang=ui_lang): "groq",
@@ -205,9 +207,9 @@ class CapriProviderSettingsDialog(QDialog):
         self.combo_provider.currentIndexChanged.connect(self._on_provider_changed)
         llm_layout.addWidget(self.combo_provider)
 
-        llm_layout.addWidget(_field_label("API-ключ LLM (хранится только в .env, права 0600)"))
+        llm_layout.addWidget(_field_label(t("API-ключ LLM (хранится только в .env, права 0600)", "LLM API Key (stored locally in .env, mode 0600)")))
         key_box, self.edit_key, self.btn_show_key, self.btn_paste_key, self.btn_clear_key = _make_secret_row(
-            "Вставь API-ключ выбранного провайдера...",
+            t("Вставь API-ключ выбранного провайдера...", "Paste API key for selected provider..."),
             self._get_current_key_for_provider(curr_p),
             on_clear=self._on_clear_llm_key,
         )
@@ -215,7 +217,7 @@ class CapriProviderSettingsDialog(QDialog):
 
         llm_check_row = QHBoxLayout()
         llm_check_row.setSpacing(8)
-        self.btn_check_llm_key = QPushButton("Проверить LLM API")
+        self.btn_check_llm_key = QPushButton(t("Проверить LLM API", "Test LLM API"))
         self.btn_check_llm_key.setIcon(get_icon("check", COLORS.signal_cyan, 13))
         self.btn_check_llm_key.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         self.btn_check_llm_key.setFixedHeight(30)
@@ -223,7 +225,7 @@ class CapriProviderSettingsDialog(QDialog):
         self.btn_check_llm_key.clicked.connect(self._on_check_llm_key)
         llm_check_row.addWidget(self.btn_check_llm_key)
 
-        self.lbl_llm_check_status = QLabel("Нажми, чтобы проверить доступность ключа и Base URL")
+        self.lbl_llm_check_status = QLabel(t("Нажми, чтобы проверить доступность ключа и Base URL", "Click to verify API key & Base URL reachability"))
         self.lbl_llm_check_status.setWordWrap(True)
         self.lbl_llm_check_status.setStyleSheet(
             f"color: {COLORS.text_muted}; font-family: {TYPE.mono}; font-size: 11px; border: none;"
@@ -231,7 +233,7 @@ class CapriProviderSettingsDialog(QDialog):
         llm_check_row.addWidget(self.lbl_llm_check_status, stretch=1)
         llm_layout.addLayout(llm_check_row)
 
-        llm_layout.addWidget(_field_label("Модель (выбери или введи свою)"))
+        llm_layout.addWidget(_field_label(t("Модель (выбери или введи свою)", "Model (pick or type custom)")))
         self.combo_model = QComboBox()
         self.combo_model.setMinimumHeight(36)
         self.combo_model.setEditable(True)
@@ -262,12 +264,12 @@ class CapriProviderSettingsDialog(QDialog):
 
         pref_top_grid = QGridLayout()
         pref_top_grid.setSpacing(10)
-        pref_top_grid.addWidget(_field_label("Как к тебе обращаться (имя в диалоге и промпте)"), 0, 0)
-        pref_top_grid.addWidget(_field_label("Язык интерфейса / UI Language"), 0, 1)
+        pref_top_grid.addWidget(_field_label(t("Как к тебе обращаться (имя в диалоге и промпте)", "Display Name (used in chat & persona prompt)")), 0, 0)
+        pref_top_grid.addWidget(_field_label(t("Язык интерфейса / UI Language", "UI Language")), 0, 1)
 
         self.edit_user_name = QLineEdit()
         self.edit_user_name.setMinimumHeight(36)
-        self.edit_user_name.setPlaceholderText("Например: D, Alex, Kai...")
+        self.edit_user_name.setPlaceholderText(t("Например: D, Alex, Kai...", "e.g. D, Alex, Kai..."))
         self.edit_user_name.setText(getattr(self.config.companion, "user_name", "User") or "User")
         pref_top_grid.addWidget(self.edit_user_name, 1, 0)
 
@@ -284,12 +286,12 @@ class CapriProviderSettingsDialog(QDialog):
         pref_top_grid.setColumnStretch(1, 2)
         pref_layout.addLayout(pref_top_grid)
 
-        pref_layout.addWidget(_field_label("Политика безопасности инструментов (ToolPolicyEngine)"))
+        pref_layout.addWidget(_field_label(t("Политика безопасности инструментов (ToolPolicyEngine)", "Tool Security Policy (ToolPolicyEngine)")))
         self.combo_policy = QComboBox()
         self.combo_policy.setMinimumHeight(36)
-        self.combo_policy.addItem("Ask — запрашивать подтверждение на изменения (Рекомендуется)", "ask")
-        self.combo_policy.addItem("Safe — строгий read-only режим (запрет любых изменений)", "safe")
-        self.combo_policy.addItem("Trusted — десктоп и обычные shell/файлы авто; sudo/rm/kill/секреты с подтверждением", "trusted")
+        self.combo_policy.addItem(t("Ask — запрашивать подтверждение на изменения (Рекомендуется)", "Ask — require confirmation for mutations (Recommended)"), "ask")
+        self.combo_policy.addItem(t("Safe — строгий read-only режим (запрет любых изменений)", "Safe — strict read-only mode (blocks all mutations)"), "safe")
+        self.combo_policy.addItem(t("Trusted — десктоп и обычные shell/файлы авто; sudo/rm/kill/секреты с подтверждением", "Trusted — desktop & normal shell/files auto; sudo/rm/kill/secrets ask"), "trusted")
         curr_pol = (getattr(self.config.safety, "tool_policy", "ask") or "ask").lower()
         pol_idx = self.combo_policy.findData(curr_pol)
         if pol_idx >= 0:
@@ -308,31 +310,31 @@ class CapriProviderSettingsDialog(QDialog):
         tl.setContentsMargins(14, 12, 14, 12)
         tl.setSpacing(10)
 
-        self.chk_avatar_enabled = QCheckBox("Включить рабочий desktop-аватар Capri")
+        self.chk_avatar_enabled = QCheckBox(t("Включить рабочий desktop-аватар Capri", "Enable Capri desktop avatar"))
         self.chk_avatar_enabled.setChecked(bool(getattr(self.config.ui, "avatar_enabled", True)))
         tl.addWidget(self.chk_avatar_enabled)
 
-        self.chk_auto_avatar_poses = QCheckBox("Авто-позы аватара (музыка MPRIS, сон и живые реакции)")
+        self.chk_auto_avatar_poses = QCheckBox(t("Авто-позы аватара (музыка MPRIS, сон и живые реакции)", "Avatar auto-poses (MPRIS music vibe, sleep & live reactions)"))
         self.chk_auto_avatar_poses.setChecked(bool(getattr(self.config.ui, "auto_avatar_poses", True)))
         tl.addWidget(self.chk_auto_avatar_poses)
 
-        self.chk_game_mode = QCheckBox("Игровой режим / Power Saver (автопауза в fullscreen-играх)")
+        self.chk_game_mode = QCheckBox(t("Игровой режим / Power Saver (автопауза в fullscreen-играх)", "Game Mode / Power Saver (auto-pause in fullscreen games)"))
         self.chk_game_mode.setChecked(bool(getattr(self.config.ui, "game_mode_enabled", True)))
         tl.addWidget(self.chk_game_mode)
 
-        self.chk_reduced_motion = QCheckBox("Уменьшить анимации интерфейса (Reduced Motion)")
+        self.chk_reduced_motion = QCheckBox(t("Уменьшить анимации интерфейса (Reduced Motion)", "Reduce UI animations (Reduced Motion)"))
         self.chk_reduced_motion.setChecked(bool(getattr(self.config.ui, "reduced_motion", False)))
         tl.addWidget(self.chk_reduced_motion)
 
-        self.chk_minimize_to_tray = QCheckBox("Сворачивать в системный трей при закрытии окна")
+        self.chk_minimize_to_tray = QCheckBox(t("Сворачивать в системный трей при закрытии окна", "Minimize to system tray on window close"))
         self.chk_minimize_to_tray.setChecked(bool(getattr(self.config.ui, "minimize_to_tray", True)))
         tl.addWidget(self.chk_minimize_to_tray)
 
-        tl.addWidget(_field_label("Движок 2D-аватара (применится при следующем запуске аватара)"))
+        tl.addWidget(_field_label(t("Движок 2D-аватара (применится при следующем запуске аватара)", "2D Avatar Backend (applied on next avatar launch)")))
         self.combo_avatar_backend = QComboBox()
         self.combo_avatar_backend.setMinimumHeight(34)
-        self.combo_avatar_backend.addItem("Python / Qt (По умолчанию — полный набор функций)", "python")
-        self.combo_avatar_backend.addItem("Rust (Экспериментальный ~24 MB RAM, авто-фолбэк на Python)", "rust")
+        self.combo_avatar_backend.addItem(t("Python / Qt (По умолчанию — полный набор функций)", "Python / Qt (Default — full feature set)"), "python")
+        self.combo_avatar_backend.addItem(t("Rust (Экспериментальный ~24 MB RAM, авто-фолбэк на Python)", "Rust (Native Wayland ~24 MB RAM, auto-fallback to Python)"), "rust")
         cur_backend = str(getattr(self.config.ui, "avatar_backend", "python") or "python").strip().lower()
         b_idx = self.combo_avatar_backend.findData("rust" if cur_backend == "rust" else "python")
         if b_idx >= 0:
@@ -360,12 +362,11 @@ class CapriProviderSettingsDialog(QDialog):
         engines_grid = QGridLayout()
         engines_grid.setSpacing(10)
 
-        engines_grid.addWidget(_field_label("Движок озвучки (TTS)"), 0, 0)
-        engines_grid.addWidget(_field_label("Распознавание речи (STT)"), 0, 1)
+        engines_grid.addWidget(_field_label(t("Движок озвучки (TTS)", "TTS Engine")), 0, 0)
+        engines_grid.addWidget(_field_label(t("Распознавание речи (STT)", "Speech Recognition (STT)")), 0, 1)
 
         self.combo_tts_engine = QComboBox()
         self.combo_tts_engine.setMinimumHeight(36)
-        ui_lang = resolve_ui_lang(self.config)
         self.combo_tts_engine.addItem(
             tr_ui(
                 "Fish Audio (Рекомендуется — живой голос)",
@@ -398,8 +399,8 @@ class CapriProviderSettingsDialog(QDialog):
 
         self.combo_stt_mode = QComboBox()
         self.combo_stt_mode.setMinimumHeight(36)
-        self.combo_stt_mode.addItem("Groq Whisper Turbo (Облачный)", "groq")
-        self.combo_stt_mode.addItem("Local Whisper (Оффлайн)", "local")
+        self.combo_stt_mode.addItem(t("Groq Whisper Turbo (Облачный)", "Groq Whisper Turbo (Cloud)"), "groq")
+        self.combo_stt_mode.addItem(t("Local Whisper (Оффлайн)", "Local Whisper (Offline)"), "local")
         cur_stt = (getattr(self.config.voice, "stt_mode", "groq") or "groq").strip().lower()
         stt_idx = self.combo_stt_mode.findData(cur_stt)
         self.combo_stt_mode.setCurrentIndex(stt_idx if stt_idx >= 0 else 0)
@@ -418,13 +419,13 @@ class CapriProviderSettingsDialog(QDialog):
         fp_l = QVBoxLayout(self.fish_panel)
         fp_l.setContentsMargins(14, 11, 14, 11)
         fp_l.setSpacing(8)
-        fp_l.addWidget(_field_label("Fish Audio API-ключ (FISH_AUDIO_API_KEY)"))
+        fp_l.addWidget(_field_label(t("Fish Audio API-ключ (FISH_AUDIO_API_KEY)", "Fish Audio API Key (FISH_AUDIO_API_KEY)")))
         fish_key_val = (
             getattr(self.config.voice, "fish_audio_api_key", "")
             or os.getenv("FISH_AUDIO_API_KEY", "")
         ).strip()
         fish_row, self.edit_fish_key, self.btn_show_fish_key, self.btn_paste_fish_key, self.btn_clear_fish_key = _make_secret_row(
-            "Вставь Fish Audio API-ключ...",
+            t("Вставь Fish Audio API-ключ...", "Paste Fish Audio API key..."),
             fish_key_val,
             on_clear=lambda: self._mark_env_key_cleared("FISH_AUDIO_API_KEY", self.edit_fish_key, self.lbl_fish_check_status),
         )
@@ -433,7 +434,7 @@ class CapriProviderSettingsDialog(QDialog):
         fp_l.addWidget(_field_label("Fish Audio Voice / Reference ID (FISH_AUDIO_VOICE_ID)"))
         self.edit_fish_voice_id = QLineEdit()
         self.edit_fish_voice_id.setMinimumHeight(34)
-        self.edit_fish_voice_id.setPlaceholderText("ID модели голоса на fish.audio (опционально)")
+        self.edit_fish_voice_id.setPlaceholderText(t("ID модели голоса на fish.audio (опционально)", "Voice model ID on fish.audio (optional)"))
         self.edit_fish_voice_id.setText(
             (getattr(self.config.voice, "fish_audio_voice_id", "") or os.getenv("FISH_AUDIO_VOICE_ID", "")).strip()
         )
@@ -441,7 +442,7 @@ class CapriProviderSettingsDialog(QDialog):
 
         fish_chk_row = QHBoxLayout()
         fish_chk_row.setSpacing(8)
-        self.btn_check_fish_key = QPushButton("Проверить Fish API")
+        self.btn_check_fish_key = QPushButton(t("Проверить Fish API", "Test Fish API"))
         self.btn_check_fish_key.setIcon(get_icon("check", COLORS.signal_cyan, 13))
         self.btn_check_fish_key.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         self.btn_check_fish_key.setFixedHeight(30)
@@ -449,7 +450,7 @@ class CapriProviderSettingsDialog(QDialog):
         self.btn_check_fish_key.clicked.connect(self._on_check_fish_key)
         fish_chk_row.addWidget(self.btn_check_fish_key)
 
-        self.lbl_fish_check_status = QLabel("Ключ сохраняется в .env (0600)")
+        self.lbl_fish_check_status = QLabel(t("Ключ сохраняется в .env (0600)", "Key saved locally in .env (0600)"))
         self.lbl_fish_check_status.setWordWrap(True)
         self.lbl_fish_check_status.setStyleSheet(
             f"color: {COLORS.text_muted}; font-family: {TYPE.mono}; font-size: 11px; border: none;"
@@ -470,13 +471,13 @@ class CapriProviderSettingsDialog(QDialog):
         el_l = QVBoxLayout(self.eleven_panel)
         el_l.setContentsMargins(14, 11, 14, 11)
         el_l.setSpacing(8)
-        el_l.addWidget(_field_label("ElevenLabs API-ключ (ELEVENLABS_API_KEY)"))
+        el_l.addWidget(_field_label(t("ElevenLabs API-ключ (ELEVENLABS_API_KEY)", "ElevenLabs API Key (ELEVENLABS_API_KEY)")))
         el_key_val = (
             getattr(self.config.voice, "elevenlabs_api_key", "")
             or os.getenv("ELEVENLABS_API_KEY", "")
         ).strip()
         el_row, self.edit_eleven_key, self.btn_show_eleven_key, self.btn_paste_eleven_key, self.btn_clear_eleven_key = _make_secret_row(
-            "Вставь ElevenLabs API-ключ...",
+            t("Вставь ElevenLabs API-ключ...", "Paste ElevenLabs API key..."),
             el_key_val,
             on_clear=lambda: self._mark_env_key_cleared("ELEVENLABS_API_KEY", self.edit_eleven_key, self.lbl_eleven_check_status),
         )
@@ -485,7 +486,7 @@ class CapriProviderSettingsDialog(QDialog):
         el_l.addWidget(_field_label("ElevenLabs Voice ID (ELEVENLABS_VOICE_ID)"))
         self.edit_eleven_voice_id = QLineEdit()
         self.edit_eleven_voice_id.setMinimumHeight(34)
-        self.edit_eleven_voice_id.setPlaceholderText("ID голоса ElevenLabs")
+        self.edit_eleven_voice_id.setPlaceholderText(t("ID голоса ElevenLabs", "ElevenLabs Voice ID"))
         self.edit_eleven_voice_id.setText(
             (getattr(self.config.voice, "elevenlabs_voice_id", "") or os.getenv("ELEVENLABS_VOICE_ID", "")).strip()
         )
@@ -493,7 +494,7 @@ class CapriProviderSettingsDialog(QDialog):
 
         el_chk_row = QHBoxLayout()
         el_chk_row.setSpacing(8)
-        self.btn_check_eleven_key = QPushButton("Проверить ElevenLabs")
+        self.btn_check_eleven_key = QPushButton(t("Проверить ElevenLabs", "Test ElevenLabs"))
         self.btn_check_eleven_key.setIcon(get_icon("check", COLORS.signal_cyan, 13))
         self.btn_check_eleven_key.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         self.btn_check_eleven_key.setFixedHeight(30)
@@ -501,7 +502,7 @@ class CapriProviderSettingsDialog(QDialog):
         self.btn_check_eleven_key.clicked.connect(self._on_check_eleven_key)
         el_chk_row.addWidget(self.btn_check_eleven_key)
 
-        self.lbl_eleven_check_status = QLabel("Ключ сохраняется в .env (0600)")
+        self.lbl_eleven_check_status = QLabel(t("Ключ сохраняется в .env (0600)", "Key saved locally in .env (0600)"))
         self.lbl_eleven_check_status.setWordWrap(True)
         self.lbl_eleven_check_status.setStyleSheet(
             f"color: {COLORS.text_muted}; font-family: {TYPE.mono}; font-size: 11px; border: none;"
@@ -529,32 +530,32 @@ class CapriProviderSettingsDialog(QDialog):
         vtl.setContentsMargins(14, 12, 14, 12)
         vtl.setSpacing(9)
 
-        self.chk_tts_enabled = QCheckBox("Озвучивать ответы Капри (TTS)")
+        self.chk_tts_enabled = QCheckBox(t("Озвучивать ответы Капри (TTS)", "Speak Capri's replies (TTS)"))
         self.chk_tts_enabled.setChecked(bool(getattr(self.config.voice, "tts_enabled", True)))
         vtl.addWidget(self.chk_tts_enabled)
 
-        self.chk_wake_word_enabled = QCheckBox("Активация голосом Wake-Word («Капри», оффлайн Vosk)")
+        self.chk_wake_word_enabled = QCheckBox(t("Активация голосом Wake-Word («Капри», оффлайн Vosk)", "Voice Wake-Word activation (offline Vosk)"))
         self.chk_wake_word_enabled.setChecked(bool(getattr(self.config.voice, "wake_word_enabled", False)))
         vtl.addWidget(self.chk_wake_word_enabled)
 
-        self.chk_hands_free_barge_in = QCheckBox("Перебивать речь голосом (Hands-Free Barge-In)")
+        self.chk_hands_free_barge_in = QCheckBox(t("Перебивать речь голосом (Hands-Free Barge-In)", "Interrupt speech with voice (Hands-Free Barge-In)"))
         self.chk_hands_free_barge_in.setChecked(bool(getattr(self.config.voice, "hands_free_barge_in", True)))
         vtl.addWidget(self.chk_hands_free_barge_in)
 
-        self.chk_pipewire_aec = QCheckBox("Эхоподавление PipeWire WebRTC AEC (для колонок)")
+        self.chk_pipewire_aec = QCheckBox(t("Эхоподавление PipeWire WebRTC AEC (для колонок)", "PipeWire WebRTC AEC echo cancellation (for speakers)"))
         self.chk_pipewire_aec.setChecked(bool(getattr(self.config.voice, "pipewire_aec_enabled", False)))
         vtl.addWidget(self.chk_pipewire_aec)
 
         aec_row = QHBoxLayout()
         aec_row.setSpacing(8)
-        self.lbl_aec_status = QLabel("PipeWire AEC: проверка...")
+        self.lbl_aec_status = QLabel(t("PipeWire AEC: проверка...", "PipeWire AEC: checking..."))
         self.lbl_aec_status.setWordWrap(True)
         self.lbl_aec_status.setStyleSheet(
             f"color: {COLORS.text_muted}; font-family: {TYPE.mono}; font-size: 11px; border: none;"
         )
         aec_row.addWidget(self.lbl_aec_status, stretch=1)
 
-        self.btn_toggle_aec = QPushButton("Включить AEC")
+        self.btn_toggle_aec = QPushButton(t("Включить AEC", "Enable AEC"))
         self.btn_toggle_aec.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         self.btn_toggle_aec.setFixedHeight(30)
         self.btn_toggle_aec.setStyleSheet(button_secondary_qss("4px 12px", radius=7))
@@ -563,7 +564,7 @@ class CapriProviderSettingsDialog(QDialog):
         vtl.addLayout(aec_row)
         voice_layout.addWidget(voice_toggles)
 
-        voice_layout.addWidget(_field_label("Микрофон (источник ввода PipeWire / sounddevice)"))
+        voice_layout.addWidget(_field_label(t("Микрофон (источник ввода PipeWire / sounddevice)", "Microphone (PipeWire / sounddevice input)")))
         self.combo_input_device = QComboBox()
         self.combo_input_device.setMinimumHeight(34)
         self._populate_input_devices()
@@ -582,7 +583,7 @@ class CapriProviderSettingsDialog(QDialog):
         cl.setSpacing(8)
 
         thr_hdr = QHBoxLayout()
-        lbl_thr_title = QLabel("Порог срабатывания Barge-In (RMS)")
+        lbl_thr_title = QLabel(t("Порог срабатывания Barge-In (RMS)", "Barge-In Trigger Threshold (RMS)"))
         lbl_thr_title.setStyleSheet(
             f"color: {COLORS.text_secondary}; font-family: {TYPE.sans}; font-size: 12px; font-weight: 600; border: none;"
         )
@@ -625,7 +626,7 @@ class CapriProviderSettingsDialog(QDialog):
 
         calib_row = QHBoxLayout()
         calib_row.setSpacing(8)
-        self.btn_calibrate_mic = QPushButton("Калибровать микрофон (3 сек)")
+        self.btn_calibrate_mic = QPushButton(t("Калибровать микрофон (3 сек)", "Calibrate Mic (3 sec)"))
         self.btn_calibrate_mic.setIcon(get_icon("mic", COLORS.signal_cyan, 14))
         self.btn_calibrate_mic.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         self.btn_calibrate_mic.setFixedHeight(32)
@@ -633,7 +634,7 @@ class CapriProviderSettingsDialog(QDialog):
         self.btn_calibrate_mic.clicked.connect(self._on_calibrate_mic_clicked)
         calib_row.addWidget(self.btn_calibrate_mic)
 
-        self.lbl_calibration_status = QLabel("Наушники: ~0.032 · Колонки: ~0.065 или AEC")
+        self.lbl_calibration_status = QLabel(t("Наушники: ~0.032 · Колонки: ~0.065 или AEC", "Headset: ~0.032 · Speakers: ~0.065 or AEC"))
         self.lbl_calibration_status.setWordWrap(True)
         self.lbl_calibration_status.setStyleSheet(
             f"color: {COLORS.text_muted}; font-family: {TYPE.mono}; font-size: 10.5px; border: none;"
@@ -654,21 +655,21 @@ class CapriProviderSettingsDialog(QDialog):
         vision_layout.setContentsMargins(16, 14, 16, 14)
         vision_layout.setSpacing(10)
 
-        self.chk_vision_enabled = QCheckBox("Включить просмотр экрана и анализ изображений (/look, Ctrl+V)")
+        self.chk_vision_enabled = QCheckBox(t("Включить просмотр экрана и анализ изображений (/look, Ctrl+V)", "Enable screen vision & image analysis (/look, Ctrl+V)"))
         self.chk_vision_enabled.setChecked(bool(getattr(self.config.vision, "enabled", True)))
         vision_layout.addWidget(self.chk_vision_enabled)
 
-        vision_layout.addWidget(_field_label("Метод анализа экрана (Vision Provider)"))
+        vision_layout.addWidget(_field_label(t("Метод анализа экрана (Vision Provider)", "Screen Analysis Method (Vision Provider)")))
         self.combo_vision_provider = QComboBox()
         self.combo_vision_provider.setMinimumHeight(36)
-        self.combo_vision_provider.addItem("Google Gemini Vision AI (Рекомендуется)", "gemini")
-        self.combo_vision_provider.addItem("Локальный OCR (Tesseract, оффлайн)", "ocr")
+        self.combo_vision_provider.addItem(t("Google Gemini Vision AI (Рекомендуется)", "Google Gemini Vision AI (Recommended)"), "gemini")
+        self.combo_vision_provider.addItem(t("Локальный OCR (Tesseract, оффлайн)", "Local OCR (Tesseract, offline)"), "ocr")
         cur_vp = (getattr(self.config.vision, "provider", "gemini") or "gemini").strip().lower()
         vp_idx = self.combo_vision_provider.findData(cur_vp)
         self.combo_vision_provider.setCurrentIndex(vp_idx if vp_idx >= 0 else 0)
         vision_layout.addWidget(self.combo_vision_provider)
 
-        vision_layout.addWidget(_field_label("Модель Gemini Vision"))
+        vision_layout.addWidget(_field_label(t("Модель Gemini Vision", "Gemini Vision Model")))
         self.combo_vision_model = QComboBox()
         self.combo_vision_model.setMinimumHeight(36)
         self.combo_vision_model.setEditable(True)
@@ -682,14 +683,14 @@ class CapriProviderSettingsDialog(QDialog):
             self.combo_vision_model.setCurrentText(cur_vm)
         vision_layout.addWidget(self.combo_vision_model)
 
-        vision_layout.addWidget(_field_label("Gemini API-ключ (GEMINI_API_KEY — для просмотра экрана и чата Gemini)"))
+        vision_layout.addWidget(_field_label(t("Gemini API-ключ (GEMINI_API_KEY — для просмотра экрана и чата Gemini)", "Gemini API Key (GEMINI_API_KEY — for Vision & Gemini chat)")))
         gem_key_val = (
             getattr(self.config.vision, "gemini_api_key", "")
             or getattr(self.config.voice, "gemini_api_key", "")
             or os.getenv("GEMINI_API_KEY", "")
         ).strip()
         gem_row, self.edit_gemini_key, self.btn_show_gemini_key, self.btn_paste_gemini_key, self.btn_clear_gemini_key = _make_secret_row(
-            "Вставь Google Gemini API-ключ (AIza...)...",
+            t("Вставь Google Gemini API-ключ (AIza...)...", "Paste Google Gemini API key (AIza...)..."),
             gem_key_val,
             on_clear=lambda: self._mark_env_key_cleared("GEMINI_API_KEY", self.edit_gemini_key, self.lbl_gemini_check_status),
         )
@@ -697,7 +698,7 @@ class CapriProviderSettingsDialog(QDialog):
 
         gem_chk_row = QHBoxLayout()
         gem_chk_row.setSpacing(8)
-        self.btn_check_gemini_key = QPushButton("Проверить Gemini API")
+        self.btn_check_gemini_key = QPushButton(t("Проверить Gemini API", "Test Gemini API"))
         self.btn_check_gemini_key.setIcon(get_icon("check", COLORS.signal_cyan, 13))
         self.btn_check_gemini_key.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         self.btn_check_gemini_key.setFixedHeight(30)
@@ -705,7 +706,7 @@ class CapriProviderSettingsDialog(QDialog):
         self.btn_check_gemini_key.clicked.connect(self._on_check_gemini_key)
         gem_chk_row.addWidget(self.btn_check_gemini_key)
 
-        self.lbl_gemini_check_status = QLabel("Используется для /look и анализа скриншотов (Ctrl+V / Область)")
+        self.lbl_gemini_check_status = QLabel(t("Используется для /look и анализа скриншотов (Ctrl+V / Область)", "Used for /look and screenshot analysis (Ctrl+V / Region)"))
         self.lbl_gemini_check_status.setWordWrap(True)
         self.lbl_gemini_check_status.setStyleSheet(
             f"color: {COLORS.text_muted}; font-family: {TYPE.mono}; font-size: 11px; border: none;"
@@ -725,7 +726,7 @@ class CapriProviderSettingsDialog(QDialog):
         ks_l = QVBoxLayout(keys_summary_frame)
         ks_l.setContentsMargins(14, 11, 14, 11)
         ks_l.setSpacing(6)
-        ks_l.addWidget(_field_label("Статус настроенных API-ключей (.env)"))
+        ks_l.addWidget(_field_label(t("Статус настроенных API-ключей (.env)", "Configured API Keys Status (.env)")))
         self.lbl_keys_overview = QLabel("")
         self.lbl_keys_overview.setWordWrap(True)
         self.lbl_keys_overview.setStyleSheet(
@@ -742,16 +743,16 @@ class CapriProviderSettingsDialog(QDialog):
         for ed in (self.edit_key, self.edit_fish_key, self.edit_eleven_key, self.edit_gemini_key):
             ed.textChanged.connect(lambda _t: self._refresh_keys_overview())
 
-        self.tabs.addTab(tab_llm, "Нейроядро")
-        self.tabs.addTab(tab_voice_scroll, "Голос и аудио")
-        self.tabs.addTab(tab_vision, "Зрение и API")
-        self.tabs.addTab(tab_pref, "Интерфейс и безопасность")
+        self.tabs.addTab(tab_llm, t("Нейроядро", "LLM Core"))
+        self.tabs.addTab(tab_voice_scroll, t("Голос и аудио", "Voice & Audio"))
+        self.tabs.addTab(tab_vision, t("Зрение и API", "Vision & API"))
+        self.tabs.addTab(tab_pref, t("Интерфейс и безопасность", "Interface & Security"))
         layout.addWidget(self.tabs, stretch=1)
 
         btn_box = QHBoxLayout()
         btn_box.setSpacing(10)
 
-        btn_cancel = QPushButton("Отмена")
+        btn_cancel = QPushButton(t("Отмена", "Cancel"))
         btn_cancel.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         btn_cancel.setMinimumHeight(36)
         btn_cancel.setStyleSheet(button_secondary_qss("8px 16px"))
@@ -760,7 +761,7 @@ class CapriProviderSettingsDialog(QDialog):
 
         btn_box.addStretch()
 
-        self.btn_save = QPushButton("Применить и сохранить")
+        self.btn_save = QPushButton(t("Применить и сохранить", "Apply & Save"))
         self.btn_save.setIcon(get_icon("check", COLORS.text_on_accent, 14))
         self.btn_save.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         self.btn_save.setMinimumHeight(36)
@@ -775,7 +776,13 @@ class CapriProviderSettingsDialog(QDialog):
         self._cleared_env_keys.add(env_var)
         field.clear()
         if status_lbl is not None:
-            status_lbl.setText(f"Ключ {env_var} будет удалён из .env после сохранения")
+            status_lbl.setText(
+                tr_ui(
+                    f"Ключ {env_var} будет удалён из .env после сохранения",
+                    f"Key {env_var} will be deleted from .env on save",
+                    lang=self._lang,
+                )
+            )
             status_lbl.setStyleSheet(
                 f"color: {COLORS.amber}; font-family: {TYPE.mono}; font-size: 11px; border: none;"
             )
@@ -857,13 +864,17 @@ class CapriProviderSettingsDialog(QDialog):
             return
         allow_keyless_local = service == "llm" and is_local_llm_endpoint(self._get_selected_provider_id(), base_url)
         if not (api_key or "").strip() and not allow_keyless_local:
-            status_lbl.setText("✕ Сначала введи API-ключ")
+            status_lbl.setText(tr_ui("✕ Сначала введи API-ключ", "✕ Enter an API key first", lang=self._lang))
             status_lbl.setStyleSheet(
                 f"color: {COLORS.coral}; font-family: {TYPE.mono}; font-size: 11px; border: none;"
             )
             return
         btn.setEnabled(False)
-        status_lbl.setText("⏳ Проверка сервера..." if allow_keyless_local and not (api_key or "").strip() else "⏳ Проверка ключа...")
+        status_lbl.setText(
+            tr_ui("⏳ Проверка сервера...", "⏳ Checking server...", lang=self._lang)
+            if allow_keyless_local and not (api_key or "").strip()
+            else tr_ui("⏳ Проверка ключа...", "⏳ Verifying API key...", lang=self._lang)
+        )
         status_lbl.setStyleSheet(
             f"color: {COLORS.amber}; font-family: {TYPE.mono}; font-size: 11px; border: none;"
         )
@@ -988,7 +999,7 @@ class CapriProviderSettingsDialog(QDialog):
         self.combo_input_device.clear()
         current_dev = (getattr(self.config.voice, "input_device", "") or "").strip()
         if os.environ.get("QT_QPA_PLATFORM") == "offscreen":
-            devices = [("", "Системный микрофон по умолчанию (Auto)")]
+            devices = [("", tr_ui("Системный микрофон по умолчанию (Auto)", "System default microphone (Auto)", lang=self._lang))]
         else:
             from ...voice.pipewire import list_input_devices
             devices = list_input_devices()
@@ -1001,28 +1012,28 @@ class CapriProviderSettingsDialog(QDialog):
 
     def _refresh_aec_status_ui(self):
         if os.environ.get("QT_QPA_PLATFORM") == "offscreen":
-            self.lbl_aec_status.setText("PipeWire AEC: готов к настройке")
-            self.btn_toggle_aec.setText("Включить AEC")
+            self.lbl_aec_status.setText(tr_ui("PipeWire AEC: готов к настройке", "PipeWire AEC: ready", lang=self._lang))
+            self.btn_toggle_aec.setText(tr_ui("Включить AEC", "Enable AEC", lang=self._lang))
             return
         from ...voice.pipewire import get_pipewire_status
         st = get_pipewire_status()
         if not st.available:
-            self.lbl_aec_status.setText("PipeWire / pactl не найден")
+            self.lbl_aec_status.setText(tr_ui("PipeWire / pactl не найден", "PipeWire / pactl not found", lang=self._lang))
             self.btn_toggle_aec.setEnabled(False)
             return
         self.btn_toggle_aec.setEnabled(True)
         if st.aec_active:
-            self.lbl_aec_status.setText(f"AEC активен: {st.aec_source_name}")
+            self.lbl_aec_status.setText(tr_ui(f"AEC активен: {st.aec_source_name}", f"AEC active: {st.aec_source_name}", lang=self._lang))
             self.lbl_aec_status.setStyleSheet(
                 f"color: {COLORS.mint}; font-family: {TYPE.mono}; font-size: 11px; border: none;"
             )
-            self.btn_toggle_aec.setText("Выключить AEC")
+            self.btn_toggle_aec.setText(tr_ui("Выключить AEC", "Disable AEC", lang=self._lang))
         else:
-            self.lbl_aec_status.setText(f"{st.server_name}: AEC выключен")
+            self.lbl_aec_status.setText(tr_ui(f"{st.server_name}: AEC выключен", f"{st.server_name}: AEC disabled", lang=self._lang))
             self.lbl_aec_status.setStyleSheet(
                 f"color: {COLORS.text_muted}; font-family: {TYPE.mono}; font-size: 11px; border: none;"
             )
-            self.btn_toggle_aec.setText("Включить AEC")
+            self.btn_toggle_aec.setText(tr_ui("Включить AEC", "Enable AEC", lang=self._lang))
 
     def _on_toggle_aec_clicked(self):
         from ...voice.pipewire import disable_pipewire_aec, enable_pipewire_aec, get_pipewire_status
@@ -1047,11 +1058,11 @@ class CapriProviderSettingsDialog(QDialog):
     def _on_calibrate_mic_clicked(self):
         if self._calib_worker and self._calib_worker.isRunning():
             self._stop_calibration_worker()
-            self.btn_calibrate_mic.setText("Калибровать микрофон (3 сек)")
-            self.lbl_calibration_status.setText("Калибровка остановлена.")
+            self.btn_calibrate_mic.setText(tr_ui("Калибровать микрофон (3 сек)", "Calibrate Mic (3 sec)", lang=self._lang))
+            self.lbl_calibration_status.setText(tr_ui("Калибровка остановлена.", "Calibration stopped.", lang=self._lang))
             return
         dev_key = self.combo_input_device.currentData() or ""
-        self.btn_calibrate_mic.setText("Стоп...")
+        self.btn_calibrate_mic.setText(tr_ui("Стоп...", "Stop...", lang=self._lang))
         self.bar_mic_level.setValue(0)
         worker = MicCalibrationWorker(input_device=str(dev_key), parent=self)
         worker.level_changed.connect(self.bar_mic_level.setValue)
@@ -1062,15 +1073,19 @@ class CapriProviderSettingsDialog(QDialog):
         worker.start()
 
     def _on_calibration_finished(self, result):
-        self.btn_calibrate_mic.setText("Калибровать микрофон (3 сек)")
+        self.btn_calibrate_mic.setText(tr_ui("Калибровать микрофон (3 сек)", "Calibrate Mic (3 sec)", lang=self._lang))
         val_int = max(15, min(200, int(round(result.recommended_threshold * 1000))))
         self.slider_barge_threshold.setValue(val_int)
         self.lbl_calibration_status.setText(
-            f"Готово: фон {result.noise_rms:.3f} · голос {result.speech_rms:.3f} → порог {result.recommended_threshold:.3f}"
+            tr_ui(
+                f"Готово: фон {result.noise_rms:.3f} · голос {result.speech_rms:.3f} → порог {result.recommended_threshold:.3f}",
+                f"Done: noise {result.noise_rms:.3f} · voice {result.speech_rms:.3f} → threshold {result.recommended_threshold:.3f}",
+                lang=self._lang,
+            )
         )
 
     def _on_calibration_failed(self, err: str):
-        self.btn_calibrate_mic.setText("Калибровать микрофон (3 сек)")
+        self.btn_calibrate_mic.setText(tr_ui("Калибровать микрофон (3 сек)", "Calibrate Mic (3 sec)", lang=self._lang))
         self.bar_mic_level.setValue(0)
         self.lbl_calibration_status.setText(err)
 

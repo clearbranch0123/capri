@@ -1503,14 +1503,23 @@ class CapriCyberdeckWindow(QWidget):
 
     def _refresh_welcome_canvas(self, context: str = "startup"):
         user_name = getattr(self.config.companion, "user_name", "User") or "User"
-        greeting = self.emotions.generate_greeting(user_name=user_name, context=context)
+        lang = resolve_ui_lang(self.config)
+        if lang == "en":
+            if context == "new_session":
+                greeting = f"New session open, {user_name}. What are we working on?"
+            else:
+                greeting = f"Online, {user_name}. What are we building?"
+        else:
+            greeting = self.emotions.generate_greeting(user_name=user_name, context=context)
         prov = (self.config.llm.provider or "GROQ").upper()
-        subtitle = f"{self.emotions.relationship_stage_label}  ·  {prov} / {self.config.llm.model}"
+        stage_lbl = self.emotions.get_relationship_stage_label(lang)
+        subtitle = f"{stage_lbl}  ·  {prov} / {self.config.llm.model}"
         self.welcome_canvas.update_state(
             greeting=greeting,
             subtitle=subtitle,
             avatar_enabled=bool(getattr(self.config.ui, "avatar_enabled", True)),
             user_name=user_name,
+            lang=lang,
         )
 
     def _show_first_run_wizard(self):
@@ -2393,6 +2402,14 @@ class CapriCyberdeckWindow(QWidget):
                 self._relic_dashboard.move(pos)
                 self._relic_dashboard.refresh_stats()
                 self._relic_dashboard.show()
+        if hasattr(self, "lbl_active_session_title"):
+            cur_title = self.lbl_active_session_title.text().strip()
+            if lang == "en" and cur_title == "Новый диалог":
+                self.lbl_active_session_title.setText("New Chat")
+            elif lang == "ru" and cur_title == "New Chat":
+                self.lbl_active_session_title.setText("Новый диалог")
+        if hasattr(self, "welcome_canvas"):
+            self._refresh_welcome_canvas(context="startup")
         self._apply_composer_state()
         self._refresh_memory_candidate_bar()
         self._refresh_sidebar_sessions()
@@ -4480,13 +4497,49 @@ class CapriCyberdeckWindow(QWidget):
             from .quick_ask import CapriQuickAskBar
             qa = CapriQuickAskBar(None)
             qa.set_language(resolve_ui_lang(getattr(self, "config", None)))
+            ui_cfg = getattr(getattr(self, "config", None), "ui", None)
+            if ui_cfg is not None:
+                qa.restore_saved_size(
+                    width=getattr(ui_cfg, "quick_ask_width", None),
+                    compact_height=getattr(ui_cfg, "quick_ask_compact_height", None),
+                    expanded_height=getattr(ui_cfg, "quick_ask_expanded_height", None),
+                )
             qa.submit_requested.connect(self._on_quick_ask_submit)
             qa.stop_requested.connect(lambda: self._stop_generation(silent=False))
             qa.voice_toggle_requested.connect(self._toggle_voice_input)
             qa.look_region_requested.connect(self._on_quick_ask_look_region)
             qa.open_cyberdeck_requested.connect(self._show_and_raise)
+            if hasattr(self, "_on_quick_ask_size_changed"):
+                qa.size_changed.connect(self._on_quick_ask_size_changed)
             self._quick_ask_bar = qa
         return qa
+
+    def _on_quick_ask_size_changed(
+        self,
+        width: int,
+        compact_height: Optional[int],
+        expanded_height: Optional[int],
+    ) -> None:
+        ui_cfg = getattr(getattr(self, "config", None), "ui", None)
+        if ui_cfg is None:
+            return
+        from .quick_ask import CapriQuickAskBar
+        w_val = None if (int(width) == CapriQuickAskBar.DEFAULT_BAR_WIDTH and compact_height is None and expanded_height is None) else int(width)
+        changed = (
+            ui_cfg.quick_ask_width != w_val
+            or ui_cfg.quick_ask_compact_height != compact_height
+            or ui_cfg.quick_ask_expanded_height != expanded_height
+        )
+        if not changed:
+            return
+        ui_cfg.quick_ask_width = w_val
+        ui_cfg.quick_ask_compact_height = compact_height
+        ui_cfg.quick_ask_expanded_height = expanded_height
+        try:
+            if os.environ.get("QT_QPA_PLATFORM") != "offscreen":
+                save_config(self.config)
+        except Exception:
+            pass
 
     def _toggle_quick_ask(self):
         qa = self._ensure_quick_ask_bar()

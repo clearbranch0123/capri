@@ -8,7 +8,7 @@
 
 use std::f32::consts::{PI, TAU};
 use std::path::Path;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use fontdue::{Font, FontSettings};
 use tiny_skia::{
@@ -16,7 +16,7 @@ use tiny_skia::{
     PixmapPaint, Point, PremultipliedColorU8, RadialGradient, Rect, SpreadMode, Stroke, Transform,
 };
 
-use crate::physics::{AvatarPhysics2D, PhysicsState};
+use crate::physics::{AvatarPhysics2D, MonitorWorkArea, PhysicsState};
 use crate::presence::PresenceSnapshot;
 use crate::protocol::IpcCommand;
 use crate::sprites::{SpriteStore, DEFAULT_TARGET_H, DEFAULT_TARGET_W};
@@ -69,6 +69,10 @@ pub struct AvatarVisualState {
     pub auto_poses_enabled: bool,
     pub reactions_enabled: bool,
     pub autonomous_life_enabled: bool,
+    pub auto_walk_target: Option<(f64, f64)>,
+    pub autonomous_pose: Option<String>,
+    auto_next_decision_at: Instant,
+    last_user_interaction_at: Instant,
     pub manual_pose_override: Option<String>,
     pub media_playing: bool,
     pub media_track_label: String,
@@ -117,6 +121,10 @@ impl Default for AvatarVisualState {
             auto_poses_enabled: true,
             reactions_enabled: true,
             autonomous_life_enabled: true,
+            auto_walk_target: None,
+            autonomous_pose: None,
+            auto_next_decision_at: Instant::now() + Duration::from_secs(24),
+            last_user_interaction_at: Instant::now(),
             manual_pose_override: None,
             media_playing: false,
             media_track_label: String::new(),
@@ -214,13 +222,147 @@ impl AvatarVisualState {
             || self.caption_text != prev_caption
     }
 
+    pub fn mark_user_interaction(&mut self, physics: &AvatarPhysics2D) {
+        self.last_user_interaction_at = Instant::now();
+        self.idle_ticks = 0;
+        self.cancel_autonomous_life(physics);
+    }
+
+    pub fn cancel_autonomous_life(&mut self, physics: &AvatarPhysics2D) {
+        let was_walking = self.auto_walk_target.is_some();
+        let had_auto_pose = self.autonomous_pose.take().is_some();
+        self.auto_walk_target = None;
+        if (was_walking && self.pose == "walk") || (had_auto_pose && self.manual_pose_override.is_none() && !self.media_playing && !self.power_saver_active) {
+            self.pose = if physics.perched { "perch" } else { "normal" }.to_string();
+        }
+    }
+
+    /// Calm, unobtrusive autonomous desktop life matching Python `overlay.py`:
+    /// - Gentle occasional stroll along the bottom floor (115 px/s, 60 FPS while walking)
+    /// - Occasional calm sit/lounge variation (`lounge` if custom sprite exists, else `perch`)
+    /// - Immediately yields to drag, HUD menu, music vibe, Pomodoro focus, Game Mode, or manual pose.
+    pub fn step_autonomous_life(
+        &mut self,
+        dt_secs: f64,
+        monitor: MonitorWorkArea,
+        physics: &mut AvatarPhysics2D,
+        sprites: &mut SpriteStore,
+        menu_open: bool,
+    ) -> bool {
+        let ineligible = !self.autonomous_life_enabled
+            || self.power_saver_active
+            || self.reduced_motion
+            || self.focus_active
+            || self.media_playing
+            || self.manual_pose_override.is_some()
+            || self.dance_active
+            || self.state != "idle"
+            || physics.pinned
+            || physics.state != PhysicsState::Idle
+            || menu_open;
+
+        if ineligible {
+            let had_active = self.auto_walk_target.is_some() || self.autonomous_pose.is_some();
+            if had_active {
+                self.cancel_autonomous_life(physics);
+            }
+            return had_active;
+        }
+
+        // 1. Continue active calm stroll toward target
+        if let Some((tx, ty)) = self.auto_walk_target {
+            let dx = tx - physics.x;
+            let walk_speed = 115.0_f64;
+            let step = walk_speed * dt_secs.clamp(0.001, 0.08);
+            if dx.abs() <= step.max(2.0) {
+                physics.x = tx;
+                physics.y = ty;
+                self.auto_walk_target = None;
+                if self.pose == "walk" {
+                    self.pose = if physics.perched { "perch" } else { "normal" }.to_string();
+                }
+                let next_s = 22.0 + (self.next_rand_f32() as f64) * 20.0;
+                self.auto_next_decision_at = Instant::now() + Duration::from_secs_f64(next_s);
+                return true;
+            }
+            let dir = if dx > 0.0 { 1.0 } else { -1.0 };
+            physics.facing = if dir > 0.0 { 1 } else { -1 };
+            physics.x += dir * step;
+            physics.y = ty;
+            if self.pose != "walk" {
+                self.pose = "walk".to_string();
+            }
+            return true;
+        }
+
+        // 2. Periodically choose a calm autonomous beat when idle
+        let now = Instant::now();
+        if now < self.auto_next_decision_at
+            || now.duration_since(self.last_user_interaction_at) < Duration::from_secs(14)
+        {
+            return false;
+        }
+
+        let next_s = 22.0 + (self.next_rand_f32() as f64) * 22.0;
+        self.auto_next_decision_at = now + Duration::from_secs_f64(next_s);
+
+        let roll = self.next_rand_f32();
+        if self.autonomous_pose.is_some() {
+            // Gently stand back up or stroll elsewhere
+            self.autonomous_pose = None;
+            if roll < 0.65 || physics.perched {
+                self.pose = if physics.perched { "perch" } else { "normal" }.to_string();
+                return true;
+            }
+        }
+
+        if physics.perched {
+            // While perched on a shelf, stay put calmly
+            return false;
+        }
+
+        let (min_x, max_x, _min_y, floor_y) = physics.clamp_bounds(monitor);
+        let span = (max_x - min_x).max(0.0);
+        if roll < 0.58 && span >= 220.0 {
+            // Pick a pleasant stroll target 160..420 px away inside visible bounds
+            let dist = 160.0 + (self.next_rand_f32() as f64) * 260.0;
+            let go_right = if physics.x - min_x < 200.0 {
+                true
+            } else if max_x - physics.x < 200.0 {
+                false
+            } else {
+                self.next_rand_f32() >= 0.5
+            };
+            let raw_tx = if go_right { physics.x + dist } else { physics.x - dist };
+            let tx = raw_tx.clamp(min_x + 24.0, max_x - 24.0);
+            if (tx - physics.x).abs() >= 60.0 {
+                self.autonomous_pose = None;
+                self.auto_walk_target = Some((tx, floor_y));
+                self.pose = "walk".to_string();
+                return true;
+            }
+        } else if roll < 0.88 {
+            let sit_pose = if !sprites.get_slot("lounge").is_empty() {
+                "lounge"
+            } else {
+                "perch"
+            };
+            self.autonomous_pose = Some(sit_pose.to_string());
+            self.pose = sit_pose.to_string();
+            return true;
+        }
+        false
+    }
+
     /// Deterministic auto-pose resolver matching Python `capri/core/presence.py`.
     pub fn sync_auto_pose(&mut self, sprites: &mut SpriteStore, physics: &AvatarPhysics2D) {
         if self.power_saver_active {
+            self.cancel_autonomous_life(physics);
             self.pose = "sleep".to_string();
             return;
         }
         if self.state != "idle" {
+            self.cancel_autonomous_life(physics);
             if self.pose == "sleep" {
                 self.wake_up(sprites);
             }
@@ -230,9 +372,11 @@ impl AvatarVisualState {
             return;
         }
         if self.dance_active {
+            self.cancel_autonomous_life(physics);
             return;
         }
         if let Some(manual) = self.manual_pose_override.clone() {
+            self.cancel_autonomous_life(physics);
             if self.pose != manual {
                 if self.pose == "sleep" && manual != "sleep" {
                     self.wake_up(sprites);
@@ -242,6 +386,7 @@ impl AvatarVisualState {
             return;
         }
         if self.auto_poses_enabled && self.media_playing {
+            self.cancel_autonomous_life(physics);
             if self.pose == "sleep" {
                 self.wake_up(sprites);
             }
@@ -262,7 +407,15 @@ impl AvatarVisualState {
             && self.idle_ticks >= IDLE_SLEEP_TICKS
             && !sprites.get_slot("sleep").is_empty()
         {
+            self.cancel_autonomous_life(physics);
             self.pose = "sleep".to_string();
+            return;
+        }
+        if self.auto_walk_target.is_some() {
+            return;
+        }
+        if let Some(ref ap) = self.autonomous_pose {
+            self.pose = ap.clone();
             return;
         }
         let target = if physics.perched { "perch" } else { "normal" };
@@ -344,7 +497,8 @@ impl AvatarVisualState {
             || self.waking_active
             || self.dance_active
             || self.audio_energy > 0.01
-            || self.pose == "walk";
+            || self.pose == "walk"
+            || self.auto_walk_target.is_some();
         if high_rate {
             return Some(16);
         }
@@ -424,6 +578,9 @@ impl AvatarVisualState {
                 }
                 if let Some(al) = autonomous_life_enabled {
                     self.autonomous_life_enabled = al;
+                    if !al {
+                        self.cancel_autonomous_life(physics);
+                    }
                 }
             }
             IpcCommand::FocusTimer {
@@ -1816,5 +1973,48 @@ mod tests {
         let paused = PresenceSnapshot::default();
         assert!(vis.apply_presence_snapshot(paused, &mut store, &mut phys));
         assert_eq!(vis.pose, "normal");
+    }
+
+    #[test]
+    fn autonomous_life_walks_smoothly_and_cancels_on_disable_or_music() {
+        let mut store = SpriteStore::new(
+            PathBuf::from("/nonexistent-bundled"),
+            Some(PathBuf::from("/nonexistent-user")),
+        );
+        let mon = MonitorWorkArea::from_size(1920, 1080);
+        let floor_y = mon.bottom() - CANVAS_H as f64;
+        let mut phys = AvatarPhysics2D::new(CANVAS_W as f64, CANVAS_H as f64, 1500.0, floor_y);
+        let mut vis = AvatarVisualState {
+            auto_walk_target: Some((1200.0, floor_y)),
+            ..AvatarVisualState::default()
+        };
+
+        // Start a calm stroll left toward x = 1200.0
+        assert!(vis.step_autonomous_life(0.05, mon, &mut phys, &mut store, false));
+        assert!(phys.x < 1500.0);
+        assert_eq!(phys.facing, -1);
+        assert_eq!(vis.pose, "walk");
+        assert_eq!(vis.target_frame_interval_ms(&phys), Some(16));
+
+        // Disabling autonomous life cancels walk immediately and restores normal pose
+        vis.autonomous_life_enabled = false;
+        assert!(vis.step_autonomous_life(0.05, mon, &mut phys, &mut store, false));
+        assert!(vis.auto_walk_target.is_none());
+        assert_eq!(vis.pose, "normal");
+
+        // Re-enable and walk all the way to destination
+        vis.autonomous_life_enabled = true;
+        vis.auto_walk_target = Some((phys.x - 10.0, floor_y));
+        for _ in 0..5 {
+            vis.step_autonomous_life(0.05, mon, &mut phys, &mut store, false);
+        }
+        assert!(vis.auto_walk_target.is_none());
+        assert_eq!(vis.pose, "normal");
+
+        // Music playing cancels any autonomous walk/pose immediately
+        vis.auto_walk_target = Some((900.0, floor_y));
+        vis.media_playing = true;
+        assert!(vis.step_autonomous_life(0.05, mon, &mut phys, &mut store, false));
+        assert!(vis.auto_walk_target.is_none());
     }
 }

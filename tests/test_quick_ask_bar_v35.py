@@ -494,3 +494,50 @@ def test_quick_ask_bar_edge_corner_resizing_and_strict_min_max_locks(monkeypatch
     shifted = hcomp.keep_floating_window_in_workarea_sync("Capri Quick Ask", 640, 300, margin=12)
     assert shifted == (1200, 980, 1200, 768)
     assert any('hl.dsp.window.move({ x = 1200, y = 768, exact = true, window = "address:0x55cafe" })' in c for c in move_cmds)
+
+
+def test_quick_ask_persists_and_restores_custom_dimensions_with_clamping(monkeypatch, tmp_path):
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    QApplication.instance() or QApplication([])
+
+    from capri.core.config import AppConfig
+    from capri.core.memory import MemoryStore
+    from capri.core.sessions import SessionManager
+    from capri.ui.cyberdeck import CapriCyberdeckWindow
+
+    cfg = AppConfig()
+    cfg.voice.wake_word_enabled = False
+    cfg.ui.avatar_enabled = False
+    cfg.ui.quick_ask_width = 9999  # above MAX_BAR_WIDTH -> clamped
+    cfg.ui.quick_ask_compact_height = 104
+    cfg.ui.quick_ask_expanded_height = 380
+
+    monkeypatch.setattr("capri.ui.cyberdeck.notify_avatar", lambda *a, **kw: True)
+    monkeypatch.setattr("capri.ui.cyberdeck.send_avatar_control", lambda *a, **kw: True)
+
+    deck = CapriCyberdeckWindow(config=cfg)
+    deck.agent.session_manager = SessionManager(db_path=tmp_path / "qa_persist.db")
+    deck.agent.memory_store = MemoryStore(file_path=tmp_path / "qa_mem.json")
+    try:
+        qa = deck._ensure_quick_ask_bar()
+        assert qa._bar_width == CapriQuickAskBar.MAX_BAR_WIDTH
+        assert qa._custom_compact_height == 104
+        assert qa._custom_expanded_height == 380
+
+        # Emitting size_changed updates config.ui cleanly
+        qa._bar_width = 760
+        qa._custom_compact_height = 96
+        qa._custom_expanded_height = 320
+        qa._emit_size_changed()
+        assert deck.config.ui.quick_ask_width == 760
+        assert deck.config.ui.quick_ask_compact_height == 96
+        assert deck.config.ui.quick_ask_expanded_height == 320
+
+        # Reset clears saved dimensions back to None (default auto sizing)
+        qa.reset_size()
+        assert deck.config.ui.quick_ask_width is None
+        assert deck.config.ui.quick_ask_compact_height is None
+        assert deck.config.ui.quick_ask_expanded_height is None
+        qa.close()
+    finally:
+        deck.close()

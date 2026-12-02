@@ -155,4 +155,25 @@ def test_cold_restart_saved_english_config_without_env_var(tmp_path):
         assert "Ask Capri" in qa.input_edit.placeholderText()
         assert qa.btn_copy.text() == "Copy"
         qa.close()
+
+        # WelcomeCanvas 4 cards and Settings Dialog must be 100% English when ui.language == "en"
+        deck._refresh_welcome_canvas(context="startup")
+        card_texts = [b.text() for b in deck.welcome_canvas.suggestion_buttons]
+        assert any("Look at Screen" in t for t in card_texts)
+        assert any("System Status" in t and "&&" in t for t in card_texts)
+        assert any("Memory Bank" in t and "&&" in t for t in card_texts)
+        assert any("Working Context" in t and "&&" in t for t in card_texts)
+
+        from capri.ui.deck.settings_dialog import CapriProviderSettingsDialog
+        dlg = CapriProviderSettingsDialog(saved_cfg, deck)
+        try:
+            assert "Core, Voice, Vision" in dlg.windowTitle()
+            assert dlg.tabs.tabText(0) == "LLM Core"
+            assert dlg.tabs.tabText(1) == "Voice & Audio"
+            assert dlg.tabs.tabText(2) == "Vision & API"
+            assert dlg.tabs.tabText(3) == "Interface & Security"
+            assert dlg.btn_save.text() == "Apply & Save"
+            assert "Enable Capri desktop avatar" in dlg.chk_avatar_enabled.text()
+        finally:
+            dlg.close()
         deck.close()

@@ -80,6 +80,7 @@ class CapriQuickAskBar(QWidget):
     look_region_requested = Signal()
     open_cyberdeck_requested = Signal()
     dismissed = Signal()
+    size_changed = Signal(int, object, object)  # (width, compact_height|None, expanded_height|None)
 
     def __init__(self, parent: Optional[QWidget] = None):
         super().__init__(parent)
@@ -119,6 +120,11 @@ class CapriQuickAskBar(QWidget):
         self._workspace_follow_timer = QTimer(self)
         self._workspace_follow_timer.setInterval(350)
         self._workspace_follow_timer.timeout.connect(self._on_workspace_follow_tick)
+
+        self._save_size_timer = QTimer(self)
+        self._save_size_timer.setSingleShot(True)
+        self._save_size_timer.setInterval(400)
+        self._save_size_timer.timeout.connect(self._emit_size_changed)
 
         self._build_ui()
         self._sync_compact_size()
@@ -561,12 +567,49 @@ class CapriQuickAskBar(QWidget):
             max_h = self.MAX_COMPACT_HEIGHT + attach_extra
         return self.MIN_BAR_WIDTH, self.MAX_BAR_WIDTH, min_h, max_h
 
+    def restore_saved_size(
+        self,
+        width: Optional[int] = None,
+        compact_height: Optional[int] = None,
+        expanded_height: Optional[int] = None,
+    ) -> None:
+        """Restore persisted user dimensions from config, clamped safely within size locks."""
+        if width is not None:
+            try:
+                self._bar_width = max(self.MIN_BAR_WIDTH, min(self.MAX_BAR_WIDTH, int(width)))
+            except (TypeError, ValueError):
+                pass
+        if compact_height is not None:
+            try:
+                self._custom_compact_height = max(
+                    self.MIN_COMPACT_HEIGHT, min(self.MAX_COMPACT_HEIGHT, int(compact_height))
+                )
+            except (TypeError, ValueError):
+                pass
+        if expanded_height is not None:
+            try:
+                self._custom_expanded_height = max(
+                    self.MIN_EXPANDED_HEIGHT, min(self.MAX_EXPANDED_HEIGHT, int(expanded_height))
+                )
+            except (TypeError, ValueError):
+                pass
+        self._sync_compact_size()
+
+    def _emit_size_changed(self) -> None:
+        self.size_changed.emit(
+            int(self._bar_width),
+            self._custom_compact_height,
+            self._custom_expanded_height,
+        )
+
     def reset_size(self) -> None:
         """Reset Quick Ask dimensions back to default compact width & auto height."""
+        self._save_size_timer.stop()
         self._bar_width = self.DEFAULT_BAR_WIDTH
         self._custom_compact_height = None
         self._custom_expanded_height = None
         self._sync_compact_size()
+        self._emit_size_changed()
 
     def _unlock_resize_bounds(self) -> None:
         """Restore bounded min/max resize locks after a Wayland snap-to-size configure."""
@@ -1127,6 +1170,7 @@ class CapriQuickAskBar(QWidget):
             self._custom_compact_height = max(min_h, min(max_h, new_rect.height()))
         else:
             self._custom_expanded_height = max(min_h, min(max_h, new_rect.height()))
+        self._save_size_timer.start()
 
     def eventFilter(self, obj, event):
         if obj is self.card:
@@ -1222,6 +1266,7 @@ class CapriQuickAskBar(QWidget):
                 self.txt_response.document().setTextWidth(max(220, self._bar_width - 76))
             except Exception:
                 pass
+        self._save_size_timer.start()
 
     def paintEvent(self, event):
         # Soft drop shadow around card + subtle bottom-right Crimson Graphite resize grip
@@ -1251,5 +1296,6 @@ class CapriQuickAskBar(QWidget):
     def closeEvent(self, event):
         self._copy_reset_timer.stop()
         self._workspace_follow_timer.stop()
+        self._save_size_timer.stop()
         self.clear_attachments(cleanup_temp=True)
         super().closeEvent(event)
